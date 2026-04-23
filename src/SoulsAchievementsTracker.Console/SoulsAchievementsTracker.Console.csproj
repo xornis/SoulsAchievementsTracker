@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="JuicerMV.SoulsFormats" Version="0.1.4" />
+    <PackageReference Include="SoulMemory" Version="1.8.5" />
   </ItemGroup>
 
 </Project>
