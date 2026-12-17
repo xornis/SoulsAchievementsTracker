@@ -65,6 +65,24 @@ public sealed class DsrInventoryReaderTests
         Assert.Empty(DsrInventoryReader.Read(new byte[] { 1, 2, 3 }));
     }
 
+    [Fact]
+    public void TryReadReportsOnlyAnchoredInventoriesWithAlignedEndMarkerAsComplete()
+    {
+        var completePayload = CreatePayload((0, 900000, 1));
+        var incompletePayload = CreatePayload(new[] { (0u, 900000u, 1u) }, includeEndMarker: false, trailingBytes: 0);
+        var unalignedMarkerPayload = CreatePayload(
+            new[] { (0u, 900000u, 1u) },
+            includeEndMarker: true,
+            trailingBytes: 0,
+            paddingBeforeEndMarker: 1);
+
+        Assert.True(DsrInventoryReader.TryRead(completePayload, out var entries));
+        Assert.Single(entries);
+        Assert.False(DsrInventoryReader.TryRead(incompletePayload, out _));
+        Assert.False(DsrInventoryReader.TryRead(unalignedMarkerPayload, out _));
+        Assert.False(DsrInventoryReader.TryRead(new byte[0x1000], out _));
+    }
+
     private static void AssertEntry(DsrInventoryEntry entry, uint itemId, uint rawType, DsrInventoryCategory category, uint quantity)
     {
         Assert.Equal(itemId, entry.ItemId);
@@ -79,11 +97,12 @@ public sealed class DsrInventoryReaderTests
     private static byte[] CreatePayload(
         (uint RawType, uint ItemId, uint Quantity)[] entries,
         bool includeEndMarker,
-        int trailingBytes)
+        int trailingBytes,
+        int paddingBeforeEndMarker = 0)
     {
         const int start = 0x988;
         var endLength = includeEndMarker ? 12 : 0;
-        var payload = new byte[start + entries.Length * 28 + endLength + trailingBytes];
+        var payload = new byte[start + entries.Length * 28 + paddingBeforeEndMarker + endLength + trailingBytes];
         for (var i = 0; i < entries.Length; i++)
         {
             var offset = start + i * 28;
@@ -94,7 +113,7 @@ public sealed class DsrInventoryReaderTests
 
         if (includeEndMarker)
         {
-            var marker = start + entries.Length * 28;
+            var marker = start + entries.Length * 28 + paddingBeforeEndMarker;
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(marker + 4), uint.MaxValue);
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(marker + 8), uint.MaxValue);
         }

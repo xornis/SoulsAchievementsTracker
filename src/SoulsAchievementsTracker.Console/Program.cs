@@ -7,6 +7,12 @@ namespace SoulsAchievementsTracker
     {
         private static void Main(string[] args)
         {
+            if (args.Length > 1 || (args.Length == 1 && !IsUserDataEntryName(args[0])))
+            {
+                Console.WriteLine("Usage: SoulsAchievementsTracker.Console [USER_DATA###]");
+                return;
+            }
+
             string? saveFilePath = FindSaveFile();
             if (saveFilePath == null)
             {
@@ -16,19 +22,20 @@ namespace SoulsAchievementsTracker
                 return;
             }
 
-            Console.WriteLine($"Found save file: {saveFilePath}\n");
-            byte[] saveData = File.ReadAllBytes(saveFilePath);
-            DsrSaveArchive bnd = DsrSaveArchive.Read(saveData);
+            string userDataName = args.Length == 1 ? args[0] : "USER_DATA000";
+            Console.WriteLine($"Found save file: {saveFilePath} ({userDataName})\n");
+            DsrSaveArchive bnd = DsrSaveArchive.Read(File.ReadAllBytes(saveFilePath));
             byte[] userData;
-            try { userData = bnd.ReadEntry("USER_DATA001"); }
+            try { userData = bnd.ReadEntry(userDataName); }
             catch (KeyNotFoundException)
             {
-                Console.WriteLine("Character slot 1 is empty!");
+                Console.WriteLine($"{userDataName} was not found in the save file.");
                 Console.ReadKey();
                 return;
             }
 
-            var character = new DSRCharacter(DsrUserData.DecryptAndNormalize(userData));
+            byte[] normalizedCharacterData = DsrUserData.DecryptAndNormalize(userData);
+            var character = new DSRCharacter(normalizedCharacterData);
             Console.WriteLine("╔════════════════════════════════════════╗");
             Console.WriteLine("║        CHARACTER INFORMATION           ║");
             Console.WriteLine("╚════════════════════════════════════════╝\n");
@@ -48,6 +55,22 @@ namespace SoulsAchievementsTracker
             Console.WriteLine($"Resistance:   {character.Resistance}");
             Console.WriteLine($"Intelligence: {character.Intelligence}");
             Console.WriteLine($"Faith:        {character.Faith}");
+            Console.WriteLine();
+            PrintKnightsHonorProgress(normalizedCharacterData);
+        }
+
+        private static void PrintKnightsHonorProgress(byte[] normalizedCharacterData)
+        {
+            IReadOnlyList<DsrInventoryEntry>? inventory = DsrInventoryReader.TryRead(normalizedCharacterData, out var parsedInventory)
+                ? parsedInventory
+                : null;
+            var progress = KnightsHonorTracker.Evaluate(inventory);
+
+            Console.WriteLine("═══ KNIGHT'S HONOR ═══");
+            Console.WriteLine($"Progress: {progress.CollectedCount}/{progress.TotalCount} ({progress.Percentage:F1}% confirmed)");
+            Console.WriteLine($"Collected: {progress.CollectedCount}  Missing: {progress.MissingCount}  Unknown: {progress.UnknownCount}");
+            foreach (var result in progress.Requirements)
+                Console.WriteLine($"{result.State,-9} {result.Requirement.Name}");
         }
 
         private static string? FindSaveFile()
@@ -62,5 +85,9 @@ namespace SoulsAchievementsTracker
                 .Select(file => file.FullName)
                 .FirstOrDefault();
         }
+
+        private static bool IsUserDataEntryName(string name) =>
+            name.Length == 12 && name.StartsWith("USER_DATA", StringComparison.Ordinal) &&
+            name.AsSpan(9).IndexOfAnyExceptInRange('0', '9') < 0;
     }
 }

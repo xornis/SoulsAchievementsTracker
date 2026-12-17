@@ -34,6 +34,20 @@ public static class DsrInventoryReader
     public static IReadOnlyList<DsrInventoryEntry> Read(byte[] normalizedCharacterData)
     {
         ArgumentNullException.ThrowIfNull(normalizedCharacterData);
+        return ReadCore(normalizedCharacterData, requireCompleteInventory: false, out _);
+    }
+
+    /// <summary>Reads a complete inventory, returning false when its anchor or aligned end marker is absent.</summary>
+    public static bool TryRead(byte[] normalizedCharacterData, out IReadOnlyList<DsrInventoryEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(normalizedCharacterData);
+        entries = ReadCore(normalizedCharacterData, requireCompleteInventory: true, out var complete);
+        return complete;
+    }
+
+    private static IReadOnlyList<DsrInventoryEntry> ReadCore(byte[] normalizedCharacterData, bool requireCompleteInventory, out bool complete)
+    {
+        complete = false;
         if (normalizedCharacterData.Length <= InventorySearchStart)
             return Array.Empty<DsrInventoryEntry>();
 
@@ -45,6 +59,9 @@ public static class DsrInventoryReader
 
         var markerOffset = data[start..].IndexOf(EndMarker);
         var end = markerOffset < 0 ? data.Length : start + markerOffset;
+        complete = markerOffset >= 0 && markerOffset % EntryStride == 0;
+        if (requireCompleteInventory && !complete)
+            return Array.Empty<DsrInventoryEntry>();
         var entries = new List<DsrInventoryEntry>();
 
         for (var offset = start; offset <= end - EntryStride; offset += EntryStride)
