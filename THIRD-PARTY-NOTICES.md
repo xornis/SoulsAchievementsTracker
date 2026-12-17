@@ -4,7 +4,7 @@
 
 No third-party source code or item table data is copied into this project by the DSR save-reading foundation. The BND4 and DSR decryption layouts were independently implemented in C# using the following technical reference:
 
-- [Save File Analyzer](https://github.com/darthdemono/save-file-analyzer), Copyright 2026 Jubair Hasan (DarthDemono), Apache-2.0. Relevant reference files are `games/fromsoftware/sl2/bnd4.py` and `games/fromsoftware/sl2/crypto.py`; they document the BND4 layout, MD5 wrapper, IV-prefixed AES-CBC framing, and payload normalization. The upstream repository includes a `LICENSE` and `NOTICE`. No upstream code was adapted here. If code is adapted later, preserve the applicable license and notice and mark modified files as Apache-2.0 requires.
+- [Save File Analyzer](https://github.com/darthdemono/save-file-analyzer), Copyright 2026 Jubair Hasan (DarthDemono), Apache-2.0. Relevant reference files are `games/fromsoftware/sl2/bnd4.py`, `games/fromsoftware/sl2/crypto.py`, and `games/fromsoftware/sl2/ds1.py`; they document the BND4 layout, DSR decryption and normalization, and DS1-family inventory anchor, record layout, category values, and terminator. The upstream repository includes a `LICENSE` and `NOTICE`. No upstream code or item tables were adapted here. If code is adapted later, preserve the applicable license and notice and mark modified files as Apache-2.0 requires.
 
 ## Item table provenance (not included)
 
