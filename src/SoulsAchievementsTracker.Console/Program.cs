@@ -1,21 +1,13 @@
-﻿using System.Security.Cryptography;
 using System.Text;
-using SoulsFormats;
+using SoulsAchievementsTracker.Services;
 
 namespace SoulsAchievementsTracker
 {
     internal class Program
     {
-        private static readonly byte[] AES_KEY = new byte[]
-        {
-            0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,
-            0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10
-        };
-
         private static void Main(string[] args)
         {
-            string saveFilePath = FindSaveFile();
-
+            string? saveFilePath = FindSaveFile();
             if (saveFilePath == null)
             {
                 Console.WriteLine("No save files found!");
@@ -25,25 +17,21 @@ namespace SoulsAchievementsTracker
             }
 
             Console.WriteLine($"Found save file: {saveFilePath}\n");
-
             byte[] saveData = File.ReadAllBytes(saveFilePath);
-            BND4 bnd = BND4.Read(saveData);
-
-            var userDataFile = bnd.Files.Find(f => f.Name == "USER_DATA001");
-            if (userDataFile == null)
+            DsrSaveArchive bnd = DsrSaveArchive.Read(saveData);
+            byte[] userData;
+            try { userData = bnd.ReadEntry("USER_DATA001"); }
+            catch (KeyNotFoundException)
             {
                 Console.WriteLine("Character slot 1 is empty!");
                 Console.ReadKey();
                 return;
             }
 
-            byte[] decrypted = DecryptUserData(userDataFile.Bytes);
-            var character = new DSRCharacter(decrypted);
-
+            var character = new DSRCharacter(DsrUserData.DecryptAndNormalize(userData));
             Console.WriteLine("╔════════════════════════════════════════╗");
             Console.WriteLine("║        CHARACTER INFORMATION           ║");
             Console.WriteLine("╚════════════════════════════════════════╝\n");
-
             Console.WriteLine($"Name:         {character.Name}");
             Console.WriteLine($"Level:        {character.Level}");
             Console.WriteLine($"Souls:        {character.Souls:N0}");
@@ -62,61 +50,24 @@ namespace SoulsAchievementsTracker
             Console.WriteLine($"Faith:        {character.Faith}");
         }
 
-        private static string FindSaveFile()
+        private static string? FindSaveFile()
         {
-            string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            string dsrBasePath = Path.Combine(documentsPath, "NBGI", "DARK SOULS REMASTERED");
-
-            if (!Directory.Exists(dsrBasePath))
-                return null;
-
-            var steamIdFolders = Directory.GetDirectories(dsrBasePath);
-
-            if (steamIdFolders.Length == 0)
-                return null;
-
-            var allSaveFiles = steamIdFolders
+            string dsrBasePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NBGI", "DARK SOULS REMASTERED");
+            if (!Directory.Exists(dsrBasePath)) return null;
+            return Directory.GetDirectories(dsrBasePath)
                 .SelectMany(folder => Directory.GetFiles(folder, "*.sl2"))
-                .Select(filePath => new FileInfo(filePath))
-                .Where(fileInfo => fileInfo.Exists)
-                .ToList();
-
-            if (allSaveFiles.Count == 0)
-                return null;
-
-            var newestSave = allSaveFiles
-                .OrderByDescending(f => f.LastWriteTime)
-                .First();
-
-            return newestSave.FullName;
-        }
-
-        private static byte[] DecryptUserData(byte[] encryptedData)
-        {
-            byte[] iv = new byte[16];
-            Array.Copy(encryptedData, 0, iv, 0, 16);
-
-            byte[] cipherText = new byte[encryptedData.Length - 16];
-            Array.Copy(encryptedData, 16, cipherText, 0, cipherText.Length);
-
-            using (Aes aes = Aes.Create())
-            {
-                aes.Key = AES_KEY;
-                aes.IV = iv;
-                aes.Mode = CipherMode.CBC;
-                aes.Padding = PaddingMode.None;
-
-                using (ICryptoTransform decryptor = aes.CreateDecryptor())
-                {
-                    return decryptor.TransformFinalBlock(cipherText, 0, cipherText.Length);
-                }
-            }
+                .Select(path => new FileInfo(path))
+                .Where(file => file.Exists)
+                .OrderByDescending(file => file.LastWriteTime)
+                .Select(file => file.FullName)
+                .FirstOrDefault();
         }
     }
-
     public class DSRCharacter
     {
         private readonly byte[] data;
+        // Existing field constants address the legacy decrypted buffer, which retained this prefix.
+        private const int LegacyPayloadPrefixLength = 20;
         
         private const int OFFSET_STAMINA = 0x90;       
         private const int OFFSET_VITALITY = 0xA0;       
@@ -168,24 +119,29 @@ namespace SoulsAchievementsTracker
 
         private string ReadString(int offset, int size)
         {
+            offset -= LegacyPayloadPrefixLength;
             if (offset + size > data.Length) return "";
             return Encoding.Unicode.GetString(data, offset, size).TrimEnd('\0');
         }
 
         private int ReadInt32(int offset)
         {
+            offset -= LegacyPayloadPrefixLength;
             if (offset + 4 > data.Length) return 0;
             return BitConverter.ToInt32(data, offset);
         }
 
         private long ReadInt64(int offset)
         {
+            offset -= LegacyPayloadPrefixLength;
             if (offset + 8 > data.Length) return 0;
             return BitConverter.ToInt64(data, offset);
         }
 
         private byte ReadByte(int offset)
         {
+            offset -= LegacyPayloadPrefixLength;
+            if (offset < 0) return 0;
             if (offset >= data.Length) return 0;
             return data[offset];
         }
