@@ -16,7 +16,7 @@ namespace SoulsAchievementsTracker.Models
         private const int OFFSET_DEXTERITY = 0xC0;
         private const int OFFSET_INTELLIGENCE = 0xC8;
         private const int OFFSET_FAITH = 0xD0;
-        private const int OFFSET_HUMANITY = 0xE0;
+        private const int OFFSET_HUMANITY = 0xE4;
         private const int OFFSET_RESISTANCE = 0xE8;
         private const int OFFSET_LEVEL = 0xF0;
         private const int OFFSET_SOULS = 0xF4;
@@ -41,7 +41,7 @@ namespace SoulsAchievementsTracker.Models
         public long Intelligence => ReadInt64(OFFSET_INTELLIGENCE);
         public long Faith => ReadInt64(OFFSET_FAITH);
         public long Resistance => ReadInt64(OFFSET_RESISTANCE);
-        public long Humanity => ReadInt64(OFFSET_HUMANITY);
+        public long Humanity => ReadByte(OFFSET_HUMANITY);
         public bool IsMale => ReadByte(OFFSET_GENDER) == 1;
         public byte ClassId => ReadByte(OFFSET_CLASS);
 
