@@ -105,27 +105,26 @@ namespace SoulsAchievementsTracker
         private static void PrintKnightsHonorProgress(byte[] normalizedCharacterData)
         {
             var readResult = DsrInventoryReader.ReadDetailed(normalizedCharacterData);
-            IReadOnlyList<DsrInventoryEntry>? inventory = readResult.HasAlignedEndMarker ? readResult.Entries : null;
+            IReadOnlyList<DsrInventoryEntry>? inventory = readResult.IsComplete ? readResult.Entries : null;
             var progress = KnightsHonorTracker.Evaluate(inventory);
 
             Console.WriteLine("═══ INVENTORY DIAGNOSTICS ═══");
-            Console.WriteLine($"Inventory boundary: {(readResult.HasAlignedEndMarker ? "ALIGNED MARKER FOUND" : "NOT ESTABLISHED")} ({readResult.Status})");
-            Console.WriteLine("Inventory completeness: UNKNOWN (the first marker may represent an empty slot)");
-            Console.WriteLine($"Anchor: {FormatOffset(readResult.AnchorOffset)}; end marker: {FormatOffset(readResult.EndMarkerOffset)}");
-            Console.WriteLine($"Record slots: {readResult.RecordCount}; empty/skipped: {readResult.EmptyRecordCount}; parsed entries: {readResult.Entries.Count}");
+            Console.WriteLine($"Inventory table: {FormatOffset(readResult.TableOffset)} ({readResult.Status})");
+            Console.WriteLine($"Inventory completeness: {(readResult.IsComplete ? "COMPLETE" : "INCOMPLETE")}");
+            Console.WriteLine($"Slots inspected: {readResult.InspectedSlotCount}/2048; occupied: {readResult.OccupiedSlotCount}; empty: {readResult.EmptySlotCount}; parsed entries: {readResult.Entries.Count}");
             Console.WriteLine("Categories: " + string.Join(", ", readResult.CategoryCounts.Select(pair => $"{pair.Key}={pair.Value}")));
             foreach (var entry in readResult.Entries)
                 Console.WriteLine($"Entry: id={entry.ItemId} type=0x{entry.RawType:X8} category={entry.Category} quantity={entry.Quantity}");
 
             Console.WriteLine("═══ KNIGHT'S HONOR ═══");
-            Console.WriteLine($"Tracker input: {(inventory is null ? "UNAVAILABLE (incomplete inventory)" : $"{inventory.Count} entries")}");
+            Console.WriteLine($"Tracker input: {(inventory is null ? "UNAVAILABLE (incomplete or invalid inventory)" : $"{inventory.Count} entries")}");
             Console.WriteLine($"Progress: {progress.CollectedCount}/{progress.TotalCount} ({progress.Percentage:F1}% confirmed)");
             Console.WriteLine($"Collected: {progress.CollectedCount}  Missing: {progress.MissingCount}  Unknown: {progress.UnknownCount}");
             foreach (var result in progress.Requirements)
                 Console.WriteLine($"{result.State,-9} {result.Requirement.Name} [{string.Join(", ", result.MatchingItemIds)}]");
         }
 
-        private static string FormatOffset(int? offset) => offset is null ? "not found" : $"0x{offset:X} ({offset})";
+        private static string FormatOffset(int offset) => $"0x{offset:X} ({offset})";
 
         private static string? FindSaveFile()
         {

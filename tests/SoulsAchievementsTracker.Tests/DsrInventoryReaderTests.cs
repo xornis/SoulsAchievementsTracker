@@ -7,7 +7,7 @@ namespace SoulsAchievementsTracker.Tests;
 public sealed class DsrInventoryReaderTests
 {
     [Fact]
-    public void ReadsRawIdsQuantitiesAndKnownCategories()
+    public void ReadsOccupiedSlotsAndKnownCategories()
     {
         var payload = CreatePayload(
             (0x00000000, 900000, 3),
@@ -15,9 +15,18 @@ public sealed class DsrInventoryReaderTests
             (0x20000000, 2000, 2),
             (0x40000000, 4000, 5));
 
-        var entries = DsrInventoryReader.Read(payload);
+        Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x378)));
+        Assert.Equal(900000u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x378 + 4)));
+        Assert.Equal(3u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x378 + 8)));
+        Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x378 + 0x10)));
 
-        Assert.Collection(entries,
+        var result = DsrInventoryReader.ReadDetailed(payload);
+
+        Assert.True(result.IsComplete);
+        Assert.Equal(2048, result.InspectedSlotCount);
+        Assert.Equal(4, result.OccupiedSlotCount);
+        Assert.Equal(2044, result.EmptySlotCount);
+        Assert.Collection(result.Entries,
             entry => AssertEntry(entry, 900000, 0x00000000, DsrInventoryCategory.Weapon, 3),
             entry => AssertEntry(entry, 1000, 0x10000000, DsrInventoryCategory.Armor, 1),
             entry => AssertEntry(entry, 2000, 0x20000000, DsrInventoryCategory.Ring, 2),
@@ -25,20 +34,23 @@ public sealed class DsrInventoryReaderTests
     }
 
     [Fact]
-    public void StopsAtEndMarker()
+    public void ContinuesAfterEmptySlotsAndExcludesThem()
     {
-        var payload = CreatePayload(new[] { (0x00000000u, 900000u, 1u) }, includeEndMarker: false, trailingBytes: 40);
-        var marker = 0x988 + 28;
-        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(marker + 4), uint.MaxValue);
-        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(marker + 8), uint.MaxValue);
-        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(marker + 16), 0x10000000);
-        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(marker + 20), 777);
-        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(marker + 24), 2);
+        var payload = CreatePayload(
+            (0, 900000, 1),
+            (0, 0, 0),
+            (0x10000000, 1000, 1));
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(0x378 + 28 + 4), uint.MaxValue);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(0x378 + 28 + 8), uint.MaxValue);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(0x378 + 28 + 12), uint.MaxValue);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(0x378 + 28 + 0x10), 0);
 
-        var entries = DsrInventoryReader.Read(payload);
+        var result = DsrInventoryReader.ReadDetailed(payload);
 
-        Assert.Single(entries);
-        Assert.Equal(900000u, entries[0].ItemId);
+        Assert.True(result.IsComplete);
+        Assert.Equal(new uint[] { 900000, 1000 }, result.Entries.Select(entry => entry.ItemId));
+        Assert.Equal(2, result.OccupiedSlotCount);
+        Assert.Equal(2046, result.EmptySlotCount);
     }
 
     [Fact]
@@ -46,62 +58,64 @@ public sealed class DsrInventoryReaderTests
     {
         const uint unknownId = 0xDEADBEEF;
         const uint unknownType = 0x30001234;
-        var entries = DsrInventoryReader.Read(CreatePayload((0, 900000, 1), (unknownType, unknownId, 7)));
+        var entry = DsrInventoryReader.Read(CreatePayload((unknownType, unknownId, 7))).Single();
 
-        Assert.Equal(unknownId, entries[1].ItemId);
-        Assert.Equal(unknownType, entries[1].RawType);
-        Assert.Equal(DsrInventoryCategory.Unknown, entries[1].Category);
-        Assert.Equal(7u, entries[1].Quantity);
+        Assert.Equal(unknownId, entry.ItemId);
+        Assert.Equal(unknownType, entry.RawType);
+        Assert.Equal(DsrInventoryCategory.Unknown, entry.Category);
+        Assert.Equal(7u, entry.Quantity);
     }
 
     [Fact]
-    public void IgnoresEmptyAndIncompleteRecordsAndReturnsEmptyWithoutAnchor()
+    public void RejectsTruncatedTableAndDoesNotReturnPartialTryReadInventory()
     {
-        var payload = CreatePayload(new[] { (0u, 900000u, 1u), (0x10000000u, 0u, 0u), (0x20000000u, 2345u, 4u) }, includeEndMarker: false, trailingBytes: 7);
-        var entries = DsrInventoryReader.Read(payload);
+        var payload = CreatePayload((0, 900000, 1))[..^1];
 
-        Assert.Equal(new uint[] { 900000, 2345 }, entries.Select(entry => entry.ItemId));
-        Assert.Empty(DsrInventoryReader.Read(new byte[0x1000]));
-        Assert.Empty(DsrInventoryReader.Read(new byte[] { 1, 2, 3 }));
+        var result = DsrInventoryReader.ReadDetailed(payload);
+
+        Assert.False(result.IsComplete);
+        Assert.Equal("InventoryTableTruncated", result.Status);
+        Assert.Equal(2047, result.InspectedSlotCount);
+        Assert.Single(result.Entries);
+        Assert.False(DsrInventoryReader.TryRead(payload, out var entries));
+        Assert.Empty(entries);
     }
 
     [Fact]
-    public void TryReadReportsOnlyAnchoredInventoriesWithAlignedEndMarkerAsComplete()
+    public void RejectsInvalidExistsValues()
     {
-        var completePayload = CreatePayload((0, 900000, 1));
-        var incompletePayload = CreatePayload(new[] { (0u, 900000u, 1u) }, includeEndMarker: false, trailingBytes: 0);
-        var unalignedMarkerPayload = CreatePayload(
-            new[] { (0u, 900000u, 1u) },
-            includeEndMarker: true,
-            trailingBytes: 0,
-            paddingBeforeEndMarker: 1);
+        var payload = CreatePayload((0, 900000, 1));
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(0x378 + 2 * 28 + 0x10), 2);
 
-        Assert.True(DsrInventoryReader.TryRead(completePayload, out var entries));
-        Assert.Single(entries);
-        Assert.False(DsrInventoryReader.TryRead(incompletePayload, out _));
-        Assert.False(DsrInventoryReader.TryRead(unalignedMarkerPayload, out _));
-        Assert.False(DsrInventoryReader.TryRead(new byte[0x1000], out _));
+        var result = DsrInventoryReader.ReadDetailed(payload);
+
+        Assert.False(result.IsComplete);
+        Assert.Equal("InvalidExistsValue", result.Status);
+        Assert.Equal(2048, result.InspectedSlotCount);
+        Assert.Equal(1, result.OccupiedSlotCount);
+        Assert.Equal(2046, result.EmptySlotCount);
     }
 
     [Fact]
-    public void DetailedReadReportsOffsetsCountsCategoriesAndFailureStatus()
+    public void DetailedReadReportsTableOffsetCountsCategoriesAndFailures()
     {
         var complete = DsrInventoryReader.ReadDetailed(CreatePayload(
             (0, 900000, 1),
             (0x10000000, 1000, 1)));
         var incomplete = DsrInventoryReader.ReadDetailed(new byte[0x1000]);
 
-        Assert.True(complete.HasAlignedEndMarker);
-        Assert.Equal("EndMarkerAlignedCompletenessUnknown", complete.Status);
-        Assert.Equal(0x988, complete.AnchorOffset);
-        Assert.Equal(0x988 + 2 * 28, complete.EndMarkerOffset);
-        Assert.Equal(2, complete.RecordCount);
-        Assert.Equal(2, complete.Entries.Count);
+        Assert.True(complete.IsComplete);
+        Assert.Equal("Complete", complete.Status);
+        Assert.Equal(0x378, complete.TableOffset);
+        Assert.Equal(2048, complete.InspectedSlotCount);
+        Assert.Equal(2, complete.OccupiedSlotCount);
+        Assert.Equal(2046, complete.EmptySlotCount);
         Assert.Equal(1, complete.CategoryCounts[DsrInventoryCategory.Weapon]);
         Assert.Equal(1, complete.CategoryCounts[DsrInventoryCategory.Armor]);
-        Assert.False(incomplete.HasAlignedEndMarker);
-        Assert.Equal("AnchorNotFound", incomplete.Status);
-        Assert.Null(incomplete.AnchorOffset);
+        Assert.False(incomplete.IsComplete);
+        Assert.Equal("InventoryTableTruncated", incomplete.Status);
+        Assert.Equal(114, incomplete.InspectedSlotCount);
+        Assert.Equal(0x378, incomplete.TableOffset);
     }
 
     private static void AssertEntry(DsrInventoryEntry entry, uint itemId, uint rawType, DsrInventoryCategory category, uint quantity)
@@ -112,31 +126,18 @@ public sealed class DsrInventoryReaderTests
         Assert.Equal(quantity, entry.Quantity);
     }
 
-    private static byte[] CreatePayload(params (uint RawType, uint ItemId, uint Quantity)[] entries) =>
-        CreatePayload(entries, includeEndMarker: true, trailingBytes: 0);
-
-    private static byte[] CreatePayload(
-        (uint RawType, uint ItemId, uint Quantity)[] entries,
-        bool includeEndMarker,
-        int trailingBytes,
-        int paddingBeforeEndMarker = 0)
+    private static byte[] CreatePayload(params (uint RawType, uint ItemId, uint Quantity)[] entries)
     {
-        const int start = 0x988;
-        var endLength = includeEndMarker ? 12 : 0;
-        var payload = new byte[start + entries.Length * 28 + paddingBeforeEndMarker + endLength + trailingBytes];
+        const int tableOffset = 0x378;
+        const int stride = 28;
+        var payload = new byte[tableOffset + 2048 * stride];
         for (var i = 0; i < entries.Length; i++)
         {
-            var offset = start + i * 28;
-            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(offset + 4), entries[i].RawType);
-            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(offset + 8), entries[i].ItemId);
-            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(offset + 12), entries[i].Quantity);
-        }
-
-        if (includeEndMarker)
-        {
-            var marker = start + entries.Length * 28 + paddingBeforeEndMarker;
-            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(marker + 4), uint.MaxValue);
-            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(marker + 8), uint.MaxValue);
+            var offset = tableOffset + i * stride;
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(offset), entries[i].RawType);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(offset + 4), entries[i].ItemId);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(offset + 8), entries[i].Quantity);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(offset + 0x10), 1);
         }
         return payload;
     }
