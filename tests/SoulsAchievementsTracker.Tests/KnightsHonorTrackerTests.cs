@@ -37,6 +37,18 @@ public sealed class KnightsHonorTrackerTests
     }
 
     [Fact]
+    public void ExposesMatchedRawItemIdsForRequirementDiagnostics()
+    {
+        var inventory = new[] { new DsrInventoryEntry(211907, 0, DsrInventoryCategory.Weapon, 1) };
+
+        var result = KnightsHonorTracker.Evaluate(inventory).Requirements
+            .Single(item => item.Requirement.Name == "Drake Sword");
+
+        Assert.Equal(KnightsHonorState.Collected, result.State);
+        Assert.Equal(new uint[] { 211907 }, result.MatchingItemIds);
+    }
+
+    [Fact]
     public void ReportsUnknownWhenInventoryWasNotReadAndExcludesUnknownFromProgress()
     {
         var progress = KnightsHonorTracker.Evaluate(null);

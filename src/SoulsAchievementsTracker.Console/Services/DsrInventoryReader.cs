@@ -17,6 +17,16 @@ public enum DsrInventoryCategory
 /// <param name="Quantity">The raw 32-bit quantity stored in the entry.</param>
 public sealed record DsrInventoryEntry(uint ItemId, uint RawType, DsrInventoryCategory Category, uint Quantity);
 
+public sealed record DsrInventoryReadResult(
+    bool HasAlignedEndMarker,
+    string Status,
+    int? AnchorOffset,
+    int? EndMarkerOffset,
+    int RecordCount,
+    int EmptyRecordCount,
+    IReadOnlyList<DsrInventoryEntry> Entries,
+    IReadOnlyDictionary<DsrInventoryCategory, int> CategoryCounts);
+
 /// <summary>Reads current inventory entries from a normalized DSR character payload.</summary>
 public static class DsrInventoryReader
 {
@@ -34,43 +44,49 @@ public static class DsrInventoryReader
     public static IReadOnlyList<DsrInventoryEntry> Read(byte[] normalizedCharacterData)
     {
         ArgumentNullException.ThrowIfNull(normalizedCharacterData);
-        return ReadCore(normalizedCharacterData, requireCompleteInventory: false, out _);
+        return ReadDetailed(normalizedCharacterData).Entries;
     }
 
     /// <summary>Reads a complete inventory, returning false when its anchor or aligned end marker is absent.</summary>
     public static bool TryRead(byte[] normalizedCharacterData, out IReadOnlyList<DsrInventoryEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(normalizedCharacterData);
-        entries = ReadCore(normalizedCharacterData, requireCompleteInventory: true, out var complete);
-        return complete;
+        var result = ReadDetailed(normalizedCharacterData);
+        entries = result.HasAlignedEndMarker ? result.Entries : Array.Empty<DsrInventoryEntry>();
+        return result.HasAlignedEndMarker;
     }
 
-    private static IReadOnlyList<DsrInventoryEntry> ReadCore(byte[] normalizedCharacterData, bool requireCompleteInventory, out bool complete)
+    public static DsrInventoryReadResult ReadDetailed(byte[] normalizedCharacterData)
     {
-        complete = false;
+        ArgumentNullException.ThrowIfNull(normalizedCharacterData);
         if (normalizedCharacterData.Length <= InventorySearchStart)
-            return Array.Empty<DsrInventoryEntry>();
+            return Failure("PayloadTooShort");
 
         var data = normalizedCharacterData.AsSpan();
         var anchorOffset = data[InventorySearchStart..].IndexOf(InventoryAnchor);
         if (anchorOffset < 0)
-            return Array.Empty<DsrInventoryEntry>();
+            return Failure("AnchorNotFound");
         var start = InventorySearchStart + anchorOffset;
 
         var markerOffset = data[start..].IndexOf(EndMarker);
-        var end = markerOffset < 0 ? data.Length : start + markerOffset;
-        complete = markerOffset >= 0 && markerOffset % EntryStride == 0;
-        if (requireCompleteInventory && !complete)
-            return Array.Empty<DsrInventoryEntry>();
+        var absoluteMarkerOffset = markerOffset < 0 ? (int?)null : start + markerOffset;
+        var end = absoluteMarkerOffset ?? data.Length;
+        var recordCount = Math.Max(0, (end - start) / EntryStride);
+        var complete = markerOffset >= 0 && markerOffset % EntryStride == 0;
         var entries = new List<DsrInventoryEntry>();
+        var emptyRecordCount = 0;
 
-        for (var offset = start; offset <= end - EntryStride; offset += EntryStride)
+        for (var index = 0; index < recordCount; index++)
         {
+            var offset = start + index * EntryStride;
             var rawType = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(offset + 4, 4));
             var itemId = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(offset + 8, 4));
             var quantity = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(offset + 12, 4));
             if (itemId == 0)
+            {
+                emptyRecordCount++;
                 continue;
+            }
 
             var category = (rawType & 0xF0000000) switch
             {
@@ -83,6 +99,17 @@ public static class DsrInventoryReader
             entries.Add(new DsrInventoryEntry(itemId, rawType, category, quantity));
         }
 
-        return entries;
+        var categoryCounts = Enum.GetValues<DsrInventoryCategory>()
+            .ToDictionary(category => category, category => entries.Count(entry => entry.Category == category));
+        var status = markerOffset < 0
+            ? "EndMarkerNotFound"
+            : complete
+                ? "EndMarkerAlignedCompletenessUnknown"
+                : "EndMarkerMisaligned";
+        return new DsrInventoryReadResult(complete, status, start, absoluteMarkerOffset, recordCount, emptyRecordCount, entries, categoryCounts);
     }
+
+    private static DsrInventoryReadResult Failure(string status) =>
+        new(false, status, null, null, 0, 0, Array.Empty<DsrInventoryEntry>(),
+            Enum.GetValues<DsrInventoryCategory>().ToDictionary(category => category, _ => 0));
 }

@@ -83,6 +83,27 @@ public sealed class DsrInventoryReaderTests
         Assert.False(DsrInventoryReader.TryRead(new byte[0x1000], out _));
     }
 
+    [Fact]
+    public void DetailedReadReportsOffsetsCountsCategoriesAndFailureStatus()
+    {
+        var complete = DsrInventoryReader.ReadDetailed(CreatePayload(
+            (0, 900000, 1),
+            (0x10000000, 1000, 1)));
+        var incomplete = DsrInventoryReader.ReadDetailed(new byte[0x1000]);
+
+        Assert.True(complete.HasAlignedEndMarker);
+        Assert.Equal("EndMarkerAlignedCompletenessUnknown", complete.Status);
+        Assert.Equal(0x988, complete.AnchorOffset);
+        Assert.Equal(0x988 + 2 * 28, complete.EndMarkerOffset);
+        Assert.Equal(2, complete.RecordCount);
+        Assert.Equal(2, complete.Entries.Count);
+        Assert.Equal(1, complete.CategoryCounts[DsrInventoryCategory.Weapon]);
+        Assert.Equal(1, complete.CategoryCounts[DsrInventoryCategory.Armor]);
+        Assert.False(incomplete.HasAlignedEndMarker);
+        Assert.Equal("AnchorNotFound", incomplete.Status);
+        Assert.Null(incomplete.AnchorOffset);
+    }
+
     private static void AssertEntry(DsrInventoryEntry entry, uint itemId, uint rawType, DsrInventoryCategory category, uint quantity)
     {
         Assert.Equal(itemId, entry.ItemId);

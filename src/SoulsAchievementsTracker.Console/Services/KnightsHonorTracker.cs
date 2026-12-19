@@ -11,7 +11,7 @@ public sealed record KnightsHonorVariantRoot(uint ItemIdRoot, bool IsConfirmed =
 
 public sealed record KnightsHonorRequirement(string Name, DsrInventoryCategory Category, IReadOnlyList<KnightsHonorVariantRoot> VariantRoots);
 
-public sealed record KnightsHonorRequirementResult(KnightsHonorRequirement Requirement, KnightsHonorState State);
+public sealed record KnightsHonorRequirementResult(KnightsHonorRequirement Requirement, KnightsHonorState State, IReadOnlyList<uint> MatchingItemIds);
 
 public sealed record KnightsHonorProgress(IReadOnlyList<KnightsHonorRequirementResult> Requirements)
 {
@@ -100,25 +100,28 @@ public static class KnightsHonorTracker
     /// <param name="inventory">Parsed inventory, or null when inventory parsing was unavailable or incomplete.</param>
     public static KnightsHonorProgress Evaluate(IReadOnlyCollection<DsrInventoryEntry>? inventory)
     {
-        var results = Requirements.Select(requirement => new KnightsHonorRequirementResult(
-            requirement,
-            EvaluateRequirement(requirement, inventory))).ToArray();
+        var results = Requirements.Select(requirement => EvaluateRequirement(requirement, inventory)).ToArray();
         return new KnightsHonorProgress(results);
     }
 
-    private static KnightsHonorState EvaluateRequirement(KnightsHonorRequirement requirement, IReadOnlyCollection<DsrInventoryEntry>? inventory)
+    private static KnightsHonorRequirementResult EvaluateRequirement(KnightsHonorRequirement requirement, IReadOnlyCollection<DsrInventoryEntry>? inventory)
     {
         if (inventory is null)
-            return KnightsHonorState.Unknown;
+            return new KnightsHonorRequirementResult(requirement, KnightsHonorState.Unknown, Array.Empty<uint>());
 
-        var matchingItems = inventory.Where(entry => entry.Category == requirement.Category).ToArray();
-        if (requirement.VariantRoots.Any(root => root.IsConfirmed && matchingItems.Any(entry => GetVariantRoot(entry.ItemId) == root.ItemIdRoot)))
-            return KnightsHonorState.Collected;
+        var matches = inventory
+            .Where(entry => entry.Category == requirement.Category && requirement.VariantRoots.Any(root => GetVariantRoot(entry.ItemId) == root.ItemIdRoot))
+            .Select(entry => entry.ItemId)
+            .Distinct()
+            .ToArray();
+        var hasConfirmedMatch = requirement.VariantRoots.Any(root => root.IsConfirmed && matches.Any(itemId => GetVariantRoot(itemId) == root.ItemIdRoot));
+        var state = hasConfirmedMatch
+            ? KnightsHonorState.Collected
+            : requirement.VariantRoots.Any(root => !root.IsConfirmed)
+                ? KnightsHonorState.Unknown
+                : KnightsHonorState.Missing;
 
-        if (requirement.VariantRoots.Any(root => !root.IsConfirmed))
-            return KnightsHonorState.Unknown;
-
-        return KnightsHonorState.Missing;
+        return new KnightsHonorRequirementResult(requirement, state, matches);
     }
 
     // Save File Analyzer's ds1_resolve separates each 1,000-ID family from its path/level suffix.
