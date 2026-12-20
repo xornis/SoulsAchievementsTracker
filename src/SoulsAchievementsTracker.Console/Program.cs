@@ -7,20 +7,40 @@ namespace SoulsAchievementsTracker
     {
         private static void Main(string[] args)
         {
-            if (args.Length > 1 || (args.Length == 1 && !IsUserDataEntryName(args[0])))
-            {
-                Console.WriteLine("Usage: SoulsAchievementsTracker.Console [USER_DATA###]");
+            if (!TryGetUserDataName(args, out var userDataName))
                 return;
-            }
 
-            string? saveFilePath = FindSaveFile();
+            var saveFilePath = FindSaveFile();
             if (saveFilePath == null)
             {
                 Console.WriteLine("Save discovery: FAILED (no .sl2 or .co2 file found).");
                 return;
             }
 
-            string userDataName = args.Length == 1 ? args[0] : "USER_DATA000";
+            var normalizedCharacterData = ReadNormalizedCharacterData(saveFilePath, userDataName);
+            if (normalizedCharacterData is null)
+                return;
+
+            var character = new DSRCharacter(normalizedCharacterData);
+            PrintCharacterInformation(character);
+            PrintKnightsHonorProgress(normalizedCharacterData);
+        }
+
+        private static bool TryGetUserDataName(string[] args, out string userDataName)
+        {
+            if (args.Length > 1 || (args.Length == 1 && !IsUserDataEntryName(args[0])))
+            {
+                Console.WriteLine("Usage: SoulsAchievementsTracker.Console [USER_DATA###]");
+                userDataName = string.Empty;
+                return false;
+            }
+
+            userDataName = args.Length == 1 ? args[0] : "USER_DATA000";
+            return true;
+        }
+
+        private static byte[]? ReadNormalizedCharacterData(string saveFilePath, string userDataName)
+        {
             var fileInfo = new FileInfo(saveFilePath);
             Console.WriteLine("═══ SAVE READ DIAGNOSTICS ═══");
             Console.WriteLine($"Save discovery: SUCCESS");
@@ -38,7 +58,7 @@ namespace SoulsAchievementsTracker
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 Console.WriteLine($"File read: FAILED ({exception.Message})");
-                return;
+                return null;
             }
 
             DsrSaveArchive bnd;
@@ -50,7 +70,7 @@ namespace SoulsAchievementsTracker
             catch (InvalidDataException exception)
             {
                 Console.WriteLine($"BND4 parse: FAILED ({exception.Message})");
-                return;
+                return null;
             }
 
             byte[] userData;
@@ -62,7 +82,7 @@ namespace SoulsAchievementsTracker
             catch (KeyNotFoundException)
             {
                 Console.WriteLine($"{userDataName} read: FAILED (entry not found)");
-                return;
+                return null;
             }
 
             byte[] normalizedCharacterData;
@@ -74,10 +94,14 @@ namespace SoulsAchievementsTracker
             catch (InvalidDataException exception)
             {
                 Console.WriteLine($"Checksum/decryption/normalization: FAILED ({exception.Message})");
-                return;
+                return null;
             }
 
-            var character = new DSRCharacter(normalizedCharacterData);
+            return normalizedCharacterData;
+        }
+
+        private static void PrintCharacterInformation(DSRCharacter character)
+        {
             Console.WriteLine($"Character parse: {character.Name} (level {character.Level})");
             Console.WriteLine("╔════════════════════════════════════════╗");
             Console.WriteLine("║        CHARACTER INFORMATION           ║");
@@ -99,7 +123,6 @@ namespace SoulsAchievementsTracker
             Console.WriteLine($"Intelligence: {character.Intelligence}");
             Console.WriteLine($"Faith:        {character.Faith}");
             Console.WriteLine();
-            PrintKnightsHonorProgress(normalizedCharacterData);
         }
 
         private static void PrintKnightsHonorProgress(byte[] normalizedCharacterData)
