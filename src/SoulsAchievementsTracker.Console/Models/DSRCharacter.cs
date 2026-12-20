@@ -60,7 +60,11 @@ namespace SoulsAchievementsTracker.Models
         {
             offset -= LegacyPayloadPrefixLength;
             if (offset + size > data.Length) return "";
-            return Encoding.Unicode.GetString(data, offset, size).TrimEnd('\0');
+
+            var length = 0;
+            while (length + 1 < size && (data[offset + length] != 0 || data[offset + length + 1] != 0))
+                length += 2;
+            return Encoding.Unicode.GetString(data, offset, length);
         }
 
         private int ReadInt32(int offset)

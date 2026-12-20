@@ -46,8 +46,11 @@ namespace SoulsAchievementsTracker
                 return;
             }
 
+            Console.WriteLine();
             Console.WriteLine($"{characterSlot.SlotName} read: SUCCESS ({characterSlot.EntrySize:N0} bytes)");
             Console.WriteLine($"Checksum/decryption/normalization: SUCCESS ({characterSlot.NormalizedData.Length:N0}-byte payload)");
+            Console.WriteLine();
+
             PrintCharacterInformation(new DSRCharacter(characterSlot.NormalizedData));
             PrintKnightsHonorProgress(characterSlot.NormalizedData);
         }
@@ -81,7 +84,7 @@ namespace SoulsAchievementsTracker
             }
             else
             {
-                Console.WriteLine("Select save format:");
+                Console.WriteLine("Select save format (type number):");
                 for (var i = 0; i < formats.Count; i++)
                     Console.WriteLine($"{i + 1}. DSR {formats[i]}");
                 Console.Write("Choice: ");
@@ -101,6 +104,7 @@ namespace SoulsAchievementsTracker
         {
             var saveFilePath = saveFile.Path;
             var fileInfo = new FileInfo(saveFilePath);
+            Console.WriteLine();
             Console.WriteLine("═══ SAVE READ DIAGNOSTICS ═══");
             Console.WriteLine($"Save discovery: SUCCESS");
             Console.WriteLine($"Path: {fileInfo.FullName}");
@@ -133,7 +137,8 @@ namespace SoulsAchievementsTracker
 
         private static DsrCharacterSlot? SelectCharacter(IReadOnlyList<DsrCharacterSlot> characters)
         {
-            Console.WriteLine("Select character:");
+            Console.WriteLine();
+            Console.WriteLine("Select character (type number):");
             for (var i = 0; i < characters.Count; i++)
                 Console.WriteLine($"{i + 1}. {characters[i].SlotName} — {characters[i].Name} (level {characters[i].Level})");
 
@@ -154,7 +159,8 @@ namespace SoulsAchievementsTracker
             Console.WriteLine($"Character parse: {character.Name} (level {character.Level})");
             Console.WriteLine("╔════════════════════════════════════════╗");
             Console.WriteLine("║        CHARACTER INFORMATION           ║");
-            Console.WriteLine("╚════════════════════════════════════════╝\n");
+            Console.WriteLine("╚════════════════════════════════════════╝");
+            Console.WriteLine();
             Console.WriteLine($"Name:         {character.Name}");
             Console.WriteLine($"Level:        {character.Level}");
             Console.WriteLine($"Souls:        {character.Souls}");
@@ -171,7 +177,6 @@ namespace SoulsAchievementsTracker
             Console.WriteLine($"Resistance:   {character.Resistance}");
             Console.WriteLine($"Intelligence: {character.Intelligence}");
             Console.WriteLine($"Faith:        {character.Faith}");
-            Console.WriteLine();
         }
 
         private static void PrintKnightsHonorProgress(byte[] normalizedCharacterData)
@@ -180,6 +185,12 @@ namespace SoulsAchievementsTracker
             IReadOnlyList<DsrInventoryEntry>? inventory = readResult.IsComplete ? readResult.Entries : null;
             var progress = KnightsHonorTracker.Evaluate(inventory);
 
+            Console.WriteLine();
+            Console.WriteLine("╔════════════════════════════════════════╗");
+            Console.WriteLine("║        INVENTORY INFORMATION           ║");
+            Console.WriteLine("╚════════════════════════════════════════╝");
+
+            Console.WriteLine();
             Console.WriteLine("═══ INVENTORY DIAGNOSTICS ═══");
             Console.WriteLine($"Inventory table: {FormatOffset(readResult.TableOffset)} ({readResult.Status})");
             Console.WriteLine($"Inventory completeness: {(readResult.IsComplete ? "COMPLETE" : "INCOMPLETE")}");
@@ -188,6 +199,7 @@ namespace SoulsAchievementsTracker
             foreach (var entry in readResult.Entries)
                 Console.WriteLine($"Entry: id={entry.ItemId} type=0x{entry.RawType:X8} category={entry.Category} quantity={entry.Quantity}");
 
+            Console.WriteLine();
             Console.WriteLine("═══ KNIGHT'S HONOR ═══");
             Console.WriteLine($"Tracker input: {(inventory is null ? "UNAVAILABLE (incomplete or invalid inventory)" : $"{inventory.Count} entries")}");
             Console.WriteLine($"Progress: {progress.CollectedCount}/{progress.TotalCount} ({progress.Percentage:F1}% confirmed)");
