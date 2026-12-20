@@ -7,6 +7,8 @@ namespace SoulsAchievementsTracker
     {
         private static void Main(string[] args)
         {
+            Console.WriteLine("══════════════════════════════════════════════════════════");
+
             if (!TryGetRequestedSlot(args, out var requestedSlot))
                 return;
 
@@ -35,6 +37,7 @@ namespace SoulsAchievementsTracker
                 Console.WriteLine("Character discovery: FAILED (no occupied character slots found).");
                 return;
             }
+            Console.WriteLine("═════════════════════════════");
 
             var characterSlot = requestedSlot is null
                 ? SelectCharacter(discovery.Characters)
@@ -47,12 +50,18 @@ namespace SoulsAchievementsTracker
             }
 
             Console.WriteLine();
+            Console.WriteLine("═══ CHARACTER READ DIAGNOSTICS ═══");
             Console.WriteLine($"{characterSlot.SlotName} read: SUCCESS ({characterSlot.EntrySize:N0} bytes)");
             Console.WriteLine($"Checksum/decryption/normalization: SUCCESS ({characterSlot.NormalizedData.Length:N0}-byte payload)");
+            Console.WriteLine("══════════════════════════════════");
             Console.WriteLine();
 
             PrintCharacterInformation(new DSRCharacter(characterSlot.NormalizedData));
             PrintKnightsHonorProgress(characterSlot.NormalizedData);
+
+            Console.WriteLine("══════════════════════════════════════════════════════════");
+            
+            Console.ReadKey();
         }
 
         private static bool TryGetRequestedSlot(string[] args, out string? userDataName)
@@ -84,17 +93,23 @@ namespace SoulsAchievementsTracker
             }
             else
             {
-                Console.WriteLine("Select save format (type number):");
-                for (var i = 0; i < formats.Count; i++)
-                    Console.WriteLine($"{i + 1}. DSR {formats[i]}");
-                Console.Write("Choice: ");
-                var input = Console.ReadLine();
-                if (!int.TryParse(input, out var choice) || choice < 1 || choice > formats.Count)
+                while (true)
                 {
+                    Console.WriteLine();
+                    Console.WriteLine("Select save format (type number):");
+                    for (var i = 0; i < formats.Count; i++)
+                        Console.WriteLine($"{i + 1}. DSR {formats[i]}");
+                    Console.Write("Choice: ");
+                    var input = Console.ReadLine();
+                    if (input is null)
+                        return null;
+                    if (int.TryParse(input, out var choice) && choice >= 1 && choice <= formats.Count)
+                    {
+                        format = formats[choice - 1];
+                        break;
+                    }
                     Console.WriteLine("Save selection: FAILED (invalid format selection).");
-                    return null;
                 }
-                format = formats[choice - 1];
             }
 
             return DsrSaveSelection.SelectNewest(saveFiles, format);
@@ -137,6 +152,9 @@ namespace SoulsAchievementsTracker
 
         private static DsrCharacterSlot? SelectCharacter(IReadOnlyList<DsrCharacterSlot> characters)
         {
+            if (characters.Count == 1)
+                return characters[0];
+
             Console.WriteLine();
             Console.WriteLine("Select character (type number):");
             for (var i = 0; i < characters.Count; i++)
@@ -156,7 +174,6 @@ namespace SoulsAchievementsTracker
 
         private static void PrintCharacterInformation(DSRCharacter character)
         {
-            Console.WriteLine($"Character parse: {character.Name} (level {character.Level})");
             Console.WriteLine("╔════════════════════════════════════════╗");
             Console.WriteLine("║        CHARACTER INFORMATION           ║");
             Console.WriteLine("╚════════════════════════════════════════╝");
@@ -177,6 +194,7 @@ namespace SoulsAchievementsTracker
             Console.WriteLine($"Resistance:   {character.Resistance}");
             Console.WriteLine($"Intelligence: {character.Intelligence}");
             Console.WriteLine($"Faith:        {character.Faith}");
+            Console.WriteLine("═════════════");
         }
 
         private static void PrintKnightsHonorProgress(byte[] normalizedCharacterData)
@@ -198,6 +216,7 @@ namespace SoulsAchievementsTracker
             Console.WriteLine("Categories: " + string.Join(", ", readResult.CategoryCounts.Select(pair => $"{pair.Key}={pair.Value}")));
             foreach (var entry in readResult.Entries)
                 Console.WriteLine($"Entry: id={entry.ItemId} type=0x{entry.RawType:X8} category={entry.Category} quantity={entry.Quantity}");
+            Console.WriteLine("═════════════════════════════");
 
             Console.WriteLine();
             Console.WriteLine("═══ KNIGHT'S HONOR ═══");
@@ -206,6 +225,8 @@ namespace SoulsAchievementsTracker
             Console.WriteLine($"Collected: {progress.CollectedCount}  Missing: {progress.MissingCount}  Unknown: {progress.UnknownCount}");
             foreach (var result in progress.Requirements)
                 Console.WriteLine($"{result.State,-9} {result.Requirement.Name} [{string.Join(", ", result.MatchingItemIds)}]");
+            Console.WriteLine("══════════════════════");
+            Console.WriteLine();
         }
 
         private static string FormatOffset(int offset) => $"0x{offset:X} ({offset})";
