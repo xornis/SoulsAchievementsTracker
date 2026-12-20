@@ -7,48 +7,105 @@ namespace SoulsAchievementsTracker
     {
         private static void Main(string[] args)
         {
-            if (!TryGetUserDataName(args, out var userDataName))
+            if (!TryGetRequestedSlot(args, out var requestedSlot))
                 return;
 
-            var saveFilePath = FindSaveFile();
-            if (saveFilePath == null)
+            var saveFiles = DiscoverSaveFiles();
+            if (saveFiles.Count == 0)
             {
                 Console.WriteLine("Save discovery: FAILED (no .sl2 or .co2 file found).");
                 return;
             }
 
-            var normalizedCharacterData = ReadNormalizedCharacterData(saveFilePath, userDataName);
-            if (normalizedCharacterData is null)
+            var saveFile = SelectSaveFile(saveFiles);
+            if (saveFile is null)
                 return;
 
-            var character = new DSRCharacter(normalizedCharacterData);
-            PrintCharacterInformation(character);
-            PrintKnightsHonorProgress(normalizedCharacterData);
+            var archive = ReadSaveArchive(saveFile);
+            if (archive is null)
+                return;
+
+            var discovery = DsrCharacterDiscovery.Discover(archive);
+            Console.WriteLine($"Character discovery: {discovery.Characters.Count} occupied, {discovery.EmptySlotCount} empty, {discovery.Failures.Count} unreadable.");
+            foreach (var failure in discovery.Failures)
+                Console.WriteLine($"{failure.SlotName} read: FAILED ({failure.Message})");
+
+            if (discovery.Characters.Count == 0)
+            {
+                Console.WriteLine("Character discovery: FAILED (no occupied character slots found).");
+                return;
+            }
+
+            var characterSlot = requestedSlot is null
+                ? SelectCharacter(discovery.Characters)
+                : DsrCharacterDiscovery.FindBySlot(discovery.Characters, requestedSlot);
+            if (characterSlot is null)
+            {
+                if (requestedSlot is not null)
+                    Console.WriteLine($"Character selection: FAILED ({requestedSlot} is missing, empty, or unreadable).");
+                return;
+            }
+
+            Console.WriteLine($"{characterSlot.SlotName} read: SUCCESS ({characterSlot.EntrySize:N0} bytes)");
+            Console.WriteLine($"Checksum/decryption/normalization: SUCCESS ({characterSlot.NormalizedData.Length:N0}-byte payload)");
+            PrintCharacterInformation(new DSRCharacter(characterSlot.NormalizedData));
+            PrintKnightsHonorProgress(characterSlot.NormalizedData);
         }
 
-        private static bool TryGetUserDataName(string[] args, out string userDataName)
+        private static bool TryGetRequestedSlot(string[] args, out string? userDataName)
         {
             if (args.Length > 1 || (args.Length == 1 && !IsUserDataEntryName(args[0])))
             {
                 Console.WriteLine("Usage: SoulsAchievementsTracker.Console [USER_DATA###]");
-                userDataName = string.Empty;
+                userDataName = null;
                 return false;
             }
 
-            userDataName = args.Length == 1 ? args[0] : "USER_DATA000";
+            userDataName = args.Length == 1 ? args[0] : null;
             return true;
         }
 
-        private static byte[]? ReadNormalizedCharacterData(string saveFilePath, string userDataName)
+        private static IReadOnlyList<DsrSaveFile> DiscoverSaveFiles()
         {
+            var basePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NBGI", "DARK SOULS REMASTERED");
+            return DsrSaveSelection.Discover(basePath);
+        }
+
+        private static DsrSaveFile? SelectSaveFile(IReadOnlyList<DsrSaveFile> saveFiles)
+        {
+            var formats = DsrSaveSelection.AvailableFormats(saveFiles);
+            string format;
+            if (formats.Count == 1)
+            {
+                format = formats[0];
+            }
+            else
+            {
+                Console.WriteLine("Select save format:");
+                for (var i = 0; i < formats.Count; i++)
+                    Console.WriteLine($"{i + 1}. DSR {formats[i]}");
+                Console.Write("Choice: ");
+                var input = Console.ReadLine();
+                if (!int.TryParse(input, out var choice) || choice < 1 || choice > formats.Count)
+                {
+                    Console.WriteLine("Save selection: FAILED (invalid format selection).");
+                    return null;
+                }
+                format = formats[choice - 1];
+            }
+
+            return DsrSaveSelection.SelectNewest(saveFiles, format);
+        }
+
+        private static DsrSaveArchive? ReadSaveArchive(DsrSaveFile saveFile)
+        {
+            var saveFilePath = saveFile.Path;
             var fileInfo = new FileInfo(saveFilePath);
             Console.WriteLine("═══ SAVE READ DIAGNOSTICS ═══");
             Console.WriteLine($"Save discovery: SUCCESS");
             Console.WriteLine($"Path: {fileInfo.FullName}");
             Console.WriteLine($"Format: DSR {fileInfo.Extension.ToLowerInvariant()} / BND4 reader");
             Console.WriteLine($"Metadata: {fileInfo.Length:N0} bytes; modified {fileInfo.LastWriteTime:O}");
-            Console.WriteLine($"Character slot: {userDataName}");
-
             byte[] saveData;
             try
             {
@@ -61,43 +118,35 @@ namespace SoulsAchievementsTracker
                 return null;
             }
 
-            DsrSaveArchive bnd;
             try
             {
-                bnd = DsrSaveArchive.Read(saveData);
+                var bnd = DsrSaveArchive.Read(saveData);
                 Console.WriteLine($"BND4 parse: SUCCESS ({bnd.EntryNames.Count} entries: {string.Join(", ", bnd.EntryNames)})");
+                return bnd;
             }
             catch (InvalidDataException exception)
             {
                 Console.WriteLine($"BND4 parse: FAILED ({exception.Message})");
                 return null;
             }
+        }
 
-            byte[] userData;
-            try
-            {
-                userData = bnd.ReadEntry(userDataName);
-                Console.WriteLine($"{userDataName} read: SUCCESS ({userData.Length:N0} bytes)");
-            }
-            catch (KeyNotFoundException)
-            {
-                Console.WriteLine($"{userDataName} read: FAILED (entry not found)");
-                return null;
-            }
+        private static DsrCharacterSlot? SelectCharacter(IReadOnlyList<DsrCharacterSlot> characters)
+        {
+            Console.WriteLine("Select character:");
+            for (var i = 0; i < characters.Count; i++)
+                Console.WriteLine($"{i + 1}. {characters[i].SlotName} — {characters[i].Name} (level {characters[i].Level})");
 
-            byte[] normalizedCharacterData;
-            try
+            while (true)
             {
-                normalizedCharacterData = DsrUserData.DecryptAndNormalize(userData);
-                Console.WriteLine($"Checksum/decryption/normalization: SUCCESS ({normalizedCharacterData.Length:N0}-byte payload)");
+                Console.Write("Choice: ");
+                var input = Console.ReadLine();
+                if (input is null)
+                    return null;
+                if (int.TryParse(input, out var choice) && choice >= 1 && choice <= characters.Count)
+                    return characters[choice - 1];
+                Console.WriteLine("Character selection: FAILED (invalid selection).");
             }
-            catch (InvalidDataException exception)
-            {
-                Console.WriteLine($"Checksum/decryption/normalization: FAILED ({exception.Message})");
-                return null;
-            }
-
-            return normalizedCharacterData;
         }
 
         private static void PrintCharacterInformation(DSRCharacter character)
@@ -148,21 +197,6 @@ namespace SoulsAchievementsTracker
         }
 
         private static string FormatOffset(int offset) => $"0x{offset:X} ({offset})";
-
-        private static string? FindSaveFile()
-        {
-            string dsrBasePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NBGI", "DARK SOULS REMASTERED");
-            if (!Directory.Exists(dsrBasePath)) return null;
-            return Directory.GetDirectories(dsrBasePath)
-                .SelectMany(folder => Directory.GetFiles(folder)
-                    .Where(path => Path.GetExtension(path).Equals(".sl2", StringComparison.OrdinalIgnoreCase) ||
-                                   Path.GetExtension(path).Equals(".co2", StringComparison.OrdinalIgnoreCase)))
-                .Select(path => new FileInfo(path))
-                .Where(file => file.Exists)
-                .OrderByDescending(file => file.LastWriteTime)
-                .Select(file => file.FullName)
-                .FirstOrDefault();
-        }
 
         private static bool IsUserDataEntryName(string name) =>
             name.Length == 12 && name.StartsWith("USER_DATA", StringComparison.Ordinal) &&
