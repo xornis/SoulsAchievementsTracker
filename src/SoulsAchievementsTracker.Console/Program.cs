@@ -183,13 +183,13 @@ namespace SoulsAchievementsTracker
             if (characters.Count == 1)
                 return characters[0];
 
-            Console.WriteLine();
-            Console.WriteLine("Select character (type number):");
-            for (var i = 0; i < characters.Count; i++)
-                Console.WriteLine($"{i + 1}. {characters[i].SlotName} — {characters[i].Name} (level {characters[i].Level})");
-
             while (true)
             {
+                Console.WriteLine();
+                Console.WriteLine("Select character (type number):");
+                for (var i = 0; i < characters.Count; i++)
+                    Console.WriteLine($"{i + 1}. {characters[i].SlotName} — {characters[i].Name} (level {characters[i].Level})");
+
                 Console.Write("Choice: ");
                 var input = Console.ReadLine();
                 if (input is null)
