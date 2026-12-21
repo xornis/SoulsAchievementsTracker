@@ -11,9 +11,6 @@ public sealed record DsrCharacterDiscoveryResult(
 
 public static class DsrCharacterDiscovery
 {
-    public static DsrCharacterSlot? FindBySlot(IEnumerable<DsrCharacterSlot> characters, string slotName) =>
-        characters.FirstOrDefault(character => character.SlotName == slotName);
-
     public static DsrCharacterDiscoveryResult Discover(DsrSaveArchive archive)
     {
         ArgumentNullException.ThrowIfNull(archive);

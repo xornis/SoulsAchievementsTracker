@@ -44,15 +44,6 @@ public sealed class DsrCharacterDiscoveryTests
         Assert.Equal(0, result.EmptySlotCount);
     }
 
-    [Fact]
-    public void FindsRequestedOccupiedSlotAndReturnsNullForUnavailableSlot()
-    {
-        var character = new DsrCharacterSlot("USER_DATA003", "Chosen", 8, 1, Array.Empty<byte>());
-
-        Assert.Same(character, DsrCharacterDiscovery.FindBySlot(new[] { character }, "USER_DATA003"));
-        Assert.Null(DsrCharacterDiscovery.FindBySlot(new[] { character }, "USER_DATA000"));
-    }
-
     private static byte[] CreateEntry(string name, int level)
     {
         var payload = new byte[0x200];

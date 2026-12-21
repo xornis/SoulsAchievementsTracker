@@ -5,19 +5,16 @@ namespace SoulsAchievementsTracker
 {
     internal class Program
     {
-        private static void Main(string[] args)
+        private static void Main()
         {
-            if (!TryGetRequestedSlot(args, out var requestedSlot))
-                return;
-
-            while (RunPass(requestedSlot))
+            while (RunPass())
             {
                 if (!WaitForNextPass())
                     return;
             }
         }
 
-        private static bool RunPass(string? requestedSlot)
+        private static bool RunPass()
         {
             Console.WriteLine("══════════════════════════════════════════════════════════");
             var saveFiles = DiscoverSaveFiles();
@@ -47,15 +44,9 @@ namespace SoulsAchievementsTracker
             }
             Console.WriteLine("═════════════════════════════");
 
-            var characterSlot = requestedSlot is null
-                ? SelectCharacter(discovery.Characters)
-                : DsrCharacterDiscovery.FindBySlot(discovery.Characters, requestedSlot);
+            var characterSlot = SelectCharacter(discovery.Characters);
             if (characterSlot is null)
-            {
-                if (requestedSlot is not null)
-                    Console.WriteLine($"Character selection: FAILED ({requestedSlot} is missing, empty, or unreadable).");
-                return requestedSlot is not null;
-            }
+                return false;
 
             Console.WriteLine();
             Console.WriteLine("═══ CHARACTER READ DIAGNOSTICS ═══");
@@ -90,19 +81,6 @@ namespace SoulsAchievementsTracker
             {
                 return false;
             }
-        }
-
-        private static bool TryGetRequestedSlot(string[] args, out string? userDataName)
-        {
-            if (args.Length > 1 || (args.Length == 1 && !IsUserDataEntryName(args[0])))
-            {
-                Console.WriteLine("Usage: SoulsAchievementsTracker.Console [USER_DATA###]");
-                userDataName = null;
-                return false;
-            }
-
-            userDataName = args.Length == 1 ? args[0] : null;
-            return true;
         }
 
         private static IReadOnlyList<DsrSaveFile> DiscoverSaveFiles()
@@ -259,8 +237,5 @@ namespace SoulsAchievementsTracker
 
         private static string FormatOffset(int offset) => $"0x{offset:X} ({offset})";
 
-        private static bool IsUserDataEntryName(string name) =>
-            name.Length == 12 && name.StartsWith("USER_DATA", StringComparison.Ordinal) &&
-            name.AsSpan(9).IndexOfAnyExceptInRange('0', '9') < 0;
     }
 }
