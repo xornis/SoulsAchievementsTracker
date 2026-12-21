@@ -7,25 +7,33 @@ namespace SoulsAchievementsTracker
     {
         private static void Main(string[] args)
         {
-            Console.WriteLine("══════════════════════════════════════════════════════════");
-
             if (!TryGetRequestedSlot(args, out var requestedSlot))
                 return;
 
+            while (RunPass(requestedSlot))
+            {
+                if (!WaitForNextPass())
+                    return;
+            }
+        }
+
+        private static bool RunPass(string? requestedSlot)
+        {
+            Console.WriteLine("══════════════════════════════════════════════════════════");
             var saveFiles = DiscoverSaveFiles();
             if (saveFiles.Count == 0)
             {
                 Console.WriteLine("Save discovery: FAILED (no .sl2 or .co2 file found).");
-                return;
+                return true;
             }
 
             var saveFile = SelectSaveFile(saveFiles);
             if (saveFile is null)
-                return;
+                return false;
 
             var archive = ReadSaveArchive(saveFile);
             if (archive is null)
-                return;
+                return true;
 
             var discovery = DsrCharacterDiscovery.Discover(archive);
             Console.WriteLine($"Character discovery: {discovery.Characters.Count} occupied, {discovery.EmptySlotCount} empty, {discovery.Failures.Count} unreadable.");
@@ -35,7 +43,7 @@ namespace SoulsAchievementsTracker
             if (discovery.Characters.Count == 0)
             {
                 Console.WriteLine("Character discovery: FAILED (no occupied character slots found).");
-                return;
+                return true;
             }
             Console.WriteLine("═════════════════════════════");
 
@@ -46,7 +54,7 @@ namespace SoulsAchievementsTracker
             {
                 if (requestedSlot is not null)
                     Console.WriteLine($"Character selection: FAILED ({requestedSlot} is missing, empty, or unreadable).");
-                return;
+                return requestedSlot is not null;
             }
 
             Console.WriteLine();
@@ -60,8 +68,28 @@ namespace SoulsAchievementsTracker
             PrintKnightsHonorProgress(characterSlot.NormalizedData);
 
             Console.WriteLine("══════════════════════════════════════════════════════════");
-            
-            Console.ReadKey();
+            return true;
+        }
+
+        private static bool WaitForNextPass()
+        {
+            Console.WriteLine("Press any key to check again...");
+            if (Console.IsInputRedirected)
+                return false;
+
+            try
+            {
+                Console.ReadKey(intercept: true);
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
         }
 
         private static bool TryGetRequestedSlot(string[] args, out string? userDataName)
