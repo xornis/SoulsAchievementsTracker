@@ -5,6 +5,8 @@ VisualStudioVersion = 17.14.36915.13 d17.14
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SoulsAchievementsTracker.Console", "src\SoulsAchievementsTracker.Console\SoulsAchievementsTracker.Console.csproj", "{924449F9-AD8D-4F58-BB89-6613AC91868B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SoulsAchievementsTracker.Core", "src\SoulsAchievementsTracker.Core\SoulsAchievementsTracker.Core.csproj", "{F45AE073-8694-4A44-9F46-7C66B09D4A01}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SoulsAchievementsTracker.Tests", "tests\SoulsAchievementsTracker.Tests\SoulsAchievementsTracker.Tests.csproj", "{CA8EB0B1-F246-45B0-A80B-2F734C00B7D1}"
 EndProject
 Global
@@ -17,6 +19,10 @@ Global
 		{924449F9-AD8D-4F58-BB89-6613AC91868B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{924449F9-AD8D-4F58-BB89-6613AC91868B}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{924449F9-AD8D-4F58-BB89-6613AC91868B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F45AE073-8694-4A44-9F46-7C66B09D4A01}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F45AE073-8694-4A44-9F46-7C66B09D4A01}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F45AE073-8694-4A44-9F46-7C66B09D4A01}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F45AE073-8694-4A44-9F46-7C66B09D4A01}.Release|Any CPU.Build.0 = Release|Any CPU
 		{CA8EB0B1-F246-45B0-A80B-2F734C00B7D1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{CA8EB0B1-F246-45B0-A80B-2F734C00B7D1}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{CA8EB0B1-F246-45B0-A80B-2F734C00B7D1}.Release|Any CPU.ActiveCfg = Release|Any CPU

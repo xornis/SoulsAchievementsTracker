@@ -28,7 +28,7 @@ namespace SoulsAchievementsTracker
             if (saveFile is null)
                 return false;
 
-            var archive = ReadSaveArchive(saveFile);
+            var archive = ParseSaveFile(saveFile);
             if (archive is null)
                 return true;
 
@@ -121,7 +121,7 @@ namespace SoulsAchievementsTracker
             return DsrSaveSelection.SelectNewest(saveFiles, format);
         }
 
-        private static DsrSaveArchive? ReadSaveArchive(DsrSaveFile saveFile)
+        private static DsrSaveArchive? ParseSaveFile(DsrSaveFile saveFile)
         {
             var saveFilePath = saveFile.Path;
             var fileInfo = new FileInfo(saveFilePath);

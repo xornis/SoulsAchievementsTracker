@@ -7,4 +7,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\SoulsAchievementsTracker.Core\SoulsAchievementsTracker.Core.csproj" />
+  </ItemGroup>
+
 </Project>

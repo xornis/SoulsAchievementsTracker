@@ -12,6 +12,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\SoulsAchievementsTracker.Console\SoulsAchievementsTracker.Console.csproj" />
+    <ProjectReference Include="..\..\src\SoulsAchievementsTracker.Core\SoulsAchievementsTracker.Core.csproj" />
   </ItemGroup>
 </Project>
